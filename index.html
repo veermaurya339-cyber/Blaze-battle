@@ -1,1 +1,342 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BLAZE BATTLE</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#080808;
+  color:white;
+  font-family:Arial,sans-serif
+}
+header{
+  background:#171717;
+  text-align:center;
+  padding:25px;
+  border-bottom:3px solid #ff4b25
+}
+h1{color:#ff4b25;margin:0}
+main{max-width:700px;margin:auto;padding:15px}
+section{
+  background:#181818;
+  padding:18px;
+  margin:15px 0;
+  border-radius:12px
+}
+h2{color:#ff4b25}
+input,select{
+  width:100%;
+  padding:13px;
+  margin:7px 0;
+  background:#292929;
+  color:white;
+  border:1px solid #555;
+  border-radius:7px
+}
+button{
+  padding:12px 18px;
+  background:#ff4b25;
+  color:white;
+  border:0;
+  border-radius:7px;
+  font-weight:bold;
+  margin-top:8px
+}
+.card{
+  background:#292929;
+  padding:14px;
+  margin:10px 0;
+  border-radius:8px
+}
+.hidden{display:none}
+.message{color:#ffb49f}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>🔥 BLAZE BATTLE</h1>
+  <p>FREE FIRE TOURNAMENT</p>
+</header>
+
+<main>
+
+<section>
+  <h2>🏆 Tournaments</h2>
+  <div id="tournaments">Loading tournaments...</div>
+</section>
+
+<section>
+  <h2>🎮 Join Tournament</h2>
+
+  <form id="joinForm">
+    <select id="tournament" required>
+      <option value="">Select Tournament</option>
+    </select>
+
+    <input id="player" placeholder="Player Name" required>
+    <input id="uid" placeholder="Free Fire UID" required>
+    <input id="team" placeholder="Team Name (optional)">
+
+    <button type="submit">Register Now</button>
+  </form>
+
+  <p id="joinMsg" class="message"></p>
+</section>
+
+<section>
+  <h2>🔐 Admin Login</h2>
+
+  <form id="loginForm">
+    <input id="email" type="email" placeholder="Admin Gmail" required>
+    <input id="password" type="password" placeholder="Password" required>
+    <button type="submit">Login</button>
+  </form>
+
+  <button id="logout" class="hidden">Logout</button>
+  <p id="loginMsg" class="message"></p>
+</section>
+
+<section id="admin" class="hidden">
+  <h2>⚙️ Admin Panel</h2>
+
+  <form id="createForm">
+    <input id="name" placeholder="Tournament Name" required>
+
+    <select id="mode">
+      <option>Solo</option>
+      <option>Duo</option>
+      <option>Squad</option>
+    </select>
+
+    <input id="date" type="date" required>
+    <input id="time" type="time" required>
+    <input id="slots" type="number" min="1" placeholder="Total Slots" required>
+
+    <button type="submit">Create Tournament</button>
+  </form>
+
+  <p id="createMsg" class="message"></p>
+
+  <h2>📋 Registrations</h2>
+  <div id="registrations">Login as admin to view.</div>
+</section>
+
+</main>
+
+<script type="module">
+
+import {initializeApp}
+from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  onSnapshot,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCKphLKGApv-8ocVCp4BqWzVz54NVjsDik",
+  authDomain: "blaze-battle-8b9f6.firebaseapp.com",
+  projectId: "blaze-battle-8b9f6",
+  storageBucket: "blaze-battle-8b9f6.firebasestorage.app",
+  messagingSenderId: "491984654946",
+  appId: "1:984654946:web:0f2e77243dca8fd3c1373b"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+const $ = id => document.getElementById(id);
+
+// IMPORTANT: Paste your Firebase Authentication UID here.
+const ADMIN_UID = "PASTE_YOUR_ADMIN_UID_HERE";
+
+let admin = false;
+let tournaments = [];
+
+onSnapshot(collection(db,"tournaments"),snapshot=>{
+  tournaments = snapshot.docs.map(d=>({
+    id:d.id,
+    ...d.data()
+  }));
+
+  const list = $("tournaments");
+  const select = $("tournament");
+
+  list.innerHTML = "";
+  select.innerHTML = '<option value="">Select Tournament</option>';
+
+  tournaments.forEach(t=>{
+    const option = document.createElement("option");
+    option.value = t.id;
+    option.textContent = t.name;
+    select.appendChild(option);
+
+    const card = document.createElement("div");
+    card.className = "card";
+
+    const title = document.createElement("h3");
+    title.textContent = t.name;
+
+    const details = document.createElement("p");
+    details.textContent =
+      t.mode + " | " + t.date + " | " + t.time;
+
+    const slots = document.createElement("p");
+    slots.textContent = "Slots: " + t.slots;
+
+    card.append(title,details,slots);
+    list.appendChild(card);
+  });
+
+  if(tournaments.length===0){
+    list.textContent="No tournaments available.";
+  }
+},error=>{
+  $("tournaments").textContent=error.message;
+});
+
+// Player registration
+$("joinForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+
+  const tournamentId = $("tournament").value;
+  const selected = tournaments.find(t=>t.id===tournamentId);
+
+  if(!selected){
+    $("joinMsg").textContent="Select a tournament first.";
+    return;
+  }
+
+  try{
+    await addDoc(collection(db,"registrations"),{
+      tournamentId:selected.id,
+      tournamentName:selected.name,
+      playerName:$("player").value.trim(),
+      playerUID:$("uid").value.trim(),
+      teamName:$("team").value.trim(),
+      createdAt:serverTimestamp()
+    });
+
+    $("joinMsg").textContent="Registration submitted!";
+    $("joinForm").reset();
+
+  }catch(error){
+    $("joinMsg").textContent=error.message;
+  }
+});
+
+// Admin login
+$("loginForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+
+  try{
+    await signInWithEmailAndPassword(
+      auth,
+      $("email").value,
+      $("password").value
+    );
+
+    $("loginMsg").textContent="Login successful";
+
+  }catch(error){
+    $("loginMsg").textContent=error.message;
+  }
+});
+
+// Check admin account
+onAuthStateChanged(auth,user=>{
+  admin = !!user && user.uid === ADMIN_UID;
+
+  $("admin").classList.toggle("hidden",!admin);
+  $("logout").classList.toggle("hidden",!user);
+
+  if(admin){
+    loadRegistrations();
+  }
+});
+
+// Logout
+$("logout").addEventListener("click",()=>{
+  signOut(auth);
+});
+
+// Create tournament
+$("createForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+
+  if(!admin){
+    $("createMsg").textContent="Admin access required.";
+    return;
+  }
+
+  try{
+    await addDoc(collection(db,"tournaments"),{
+      name:$("name").value.trim(),
+      mode:$("mode").value,
+      date:$("date").value,
+      time:$("time").value,
+      slots:Number($("slots").value),
+      createdAt:serverTimestamp()
+    });
+
+    $("createMsg").textContent="Tournament created!";
+    $("createForm").reset();
+
+  }catch(error){
+    $("createMsg").textContent=error.message;
+  }
+});
+
+// Admin registration list
+function loadRegistrations(){
+  onSnapshot(collection(db,"registrations"),snapshot=>{
+    const list=$("registrations");
+    list.innerHTML="";
+
+    snapshot.forEach(d=>{
+      const r=d.data();
+
+      const card=document.createElement("div");
+      card.className="card";
+
+      const details=document.createElement("p");
+      details.textContent=
+        "Player: "+r.playerName+
+        " | UID: "+r.playerUID+
+        " | Team: "+r.teamName+
+        " | Tournament: "+r.tournamentName;
+
+      card.appendChild(details);
+      list.appendChild(card);
+    });
+
+    if(snapshot.empty){
+      list.textContent="No registrations yet.";
+    }
+  },error=>{
+    $("registrations").textContent=error.message;
+  });
+}
+
+</script>
+</body>
+</html>
+
